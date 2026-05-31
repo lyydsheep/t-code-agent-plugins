@@ -67,6 +67,7 @@ export interface TranscriptData {
   agents: AgentEntry[];
   tasks: TaskItem[];
   sessionStart?: Date;
+  sessionName?: string;
 }
 
 export interface GitStatus {
@@ -92,6 +93,7 @@ export interface HudConfig {
     tasks: boolean;
     contextUsage: boolean;
     contextValues: boolean;
+    sessionId: boolean;
   };
   colors: {
     model: string;

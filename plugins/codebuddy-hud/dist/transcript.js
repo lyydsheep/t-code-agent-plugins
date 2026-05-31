@@ -126,6 +126,7 @@ export async function parseTranscript(transcriptPath) {
     const tasks = [];
     const taskIdToIndex = new Map();
     let sessionStart;
+    let sessionName;
     let parsedCleanly = false;
     try {
         const rl = readline.createInterface({
@@ -140,6 +141,13 @@ export async function parseTranscript(transcriptPath) {
                 const timestamp = entry.timestamp ? new Date(entry.timestamp) : new Date();
                 if (!sessionStart && entry.timestamp) {
                     sessionStart = timestamp;
+                }
+                // 提取 /rename 或 AI 自动生成的会话名称（取最新的）
+                if (entry.type === 'ai-title' && typeof entry.aiTitle === 'string' && entry.aiTitle) {
+                    sessionName = entry.aiTitle;
+                }
+                if (entry.type === 'custom-title' && typeof entry.customTitle === 'string' && entry.customTitle) {
+                    sessionName = entry.customTitle;
                 }
                 const content = entry.message?.content;
                 if (!content || !Array.isArray(content))
@@ -233,6 +241,7 @@ export async function parseTranscript(transcriptPath) {
         agents: Array.from(agentMap.values()).slice(-10),
         tasks,
         sessionStart,
+        sessionName,
     };
     if (parsedCleanly) {
         writeCache(transcriptPath, fileState, result);

@@ -24,3 +24,4 @@ export interface ContextWindowInfo {
 }
 export declare function getContextWindow(stdin: Partial<StdinData>): ContextWindowInfo;
 export declare function getVersion(stdin: Partial<StdinData>): string | null;
+export declare function getSessionId(stdin: Partial<StdinData>, length?: number): string | null;

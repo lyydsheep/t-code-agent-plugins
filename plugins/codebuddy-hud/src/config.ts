@@ -19,6 +19,7 @@ export const DEFAULT_CONFIG: HudConfig = {
     tasks: false,
     contextUsage: true,
     contextValues: false,
+    sessionId: false,
   },
   colors: {
     model: 'blue',
