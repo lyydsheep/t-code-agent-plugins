@@ -10,6 +10,10 @@ interface TranscriptLine {
   timestamp?: string;
   aiTitle?: string;
   customTitle?: string;
+  callId?: string;
+  name?: string;
+  arguments?: string;
+  isError?: boolean;
   message?: {
     content?: ContentBlock[];
   };
@@ -47,6 +51,7 @@ interface CacheFile {
     agents: SerializedAgentEntry[];
     tasks: TaskItem[];
     sessionStart?: string;
+    sessionName?: string;
   };
 }
 
@@ -91,6 +96,7 @@ function readCache(transcriptPath: string, state: FileState): TranscriptData | n
       })),
       tasks: cached.data.tasks,
       sessionStart: cached.data.sessionStart ? new Date(cached.data.sessionStart) : undefined,
+      sessionName: cached.data.sessionName,
     };
   } catch {
     return null;
@@ -116,6 +122,7 @@ function writeCache(transcriptPath: string, state: FileState, data: TranscriptDa
         })),
         tasks: data.tasks,
         sessionStart: data.sessionStart?.toISOString(),
+        sessionName: data.sessionName,
       },
     };
     fs.writeFileSync(getCachePath(transcriptPath), JSON.stringify(payload), 'utf8');
@@ -203,6 +210,75 @@ export async function parseTranscript(transcriptPath: string): Promise<Transcrip
         }
         if (entry.type === 'custom-title' && typeof entry.customTitle === 'string' && entry.customTitle) {
           sessionName = entry.customTitle;
+        }
+
+        // CodeBuddy Code format: top-level function_call / function_call_result entries
+        if (entry.type === 'function_call' && entry.callId && entry.name) {
+          const input = entry.arguments
+            ? (() => { try { return JSON.parse(entry.arguments) as Record<string, unknown>; } catch { return undefined; } })()
+            : undefined;
+          if (entry.name === 'Task') {
+            agentMap.set(entry.callId, {
+              id: entry.callId,
+              type: (input?.subagent_type as string) ?? 'unknown',
+              model: (input?.model as string) ?? undefined,
+              description: (input?.description as string) ?? undefined,
+              status: 'running',
+              startTime: timestamp,
+            });
+          } else if (entry.name === 'TaskCreate') {
+            const subject = typeof input?.subject === 'string' ? input.subject : '';
+            const description = typeof input?.description === 'string' ? input.description : '';
+            const taskContent = subject || description || 'Untitled task';
+            const status = normalizeTaskStatus(input?.status) ?? 'pending';
+            tasks.push({ content: taskContent, status });
+            const taskId = typeof input?.taskId === 'string' || typeof input?.taskId === 'number'
+              ? String(input.taskId)
+              : entry.callId;
+            taskIdToIndex.set(taskId, tasks.length - 1);
+          } else if (entry.name === 'TaskUpdate') {
+            const taskId = typeof input?.taskId === 'string' || typeof input?.taskId === 'number'
+              ? String(input.taskId)
+              : undefined;
+            if (taskId) {
+              let index = taskIdToIndex.get(taskId);
+              if (index === undefined && /^\d+$/.test(taskId)) {
+                const numIdx = parseInt(taskId, 10) - 1;
+                if (numIdx >= 0 && numIdx < tasks.length) index = numIdx;
+              }
+              if (index !== undefined) {
+                const newStatus = normalizeTaskStatus(input?.status);
+                if (newStatus) tasks[index].status = newStatus;
+                const newSubject = typeof input?.subject === 'string' ? input.subject : '';
+                const newDesc = typeof input?.description === 'string' ? input.description : '';
+                const newContent = newSubject || newDesc;
+                if (newContent) tasks[index].content = newContent;
+              }
+            }
+          } else {
+            toolMap.set(entry.callId, {
+              id: entry.callId,
+              name: entry.name,
+              target: extractTarget(entry.name, input),
+              status: 'running',
+              startTime: timestamp,
+            });
+          }
+          continue;
+        }
+
+        if (entry.type === 'function_call_result' && entry.callId) {
+          const tool = toolMap.get(entry.callId);
+          if (tool) {
+            tool.status = entry.isError ? 'error' : 'completed';
+            tool.endTime = timestamp;
+          }
+          const agent = agentMap.get(entry.callId);
+          if (agent) {
+            agent.status = 'completed';
+            agent.endTime = timestamp;
+          }
+          continue;
         }
 
         const content = entry.message?.content;

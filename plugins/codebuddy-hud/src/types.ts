@@ -93,6 +93,7 @@ export interface HudConfig {
     tasks: boolean;
     contextUsage: boolean;
     contextValues: boolean;
+    sessionId: boolean;
   };
   colors: {
     model: string;

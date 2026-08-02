@@ -82,3 +82,9 @@ export function getContextWindow(stdin: Partial<StdinData>): ContextWindowInfo {
 export function getVersion(stdin: Partial<StdinData>): string | null {
   return stdin.version ?? null;
 }
+
+export function getSessionId(stdin: Partial<StdinData>, length = 8): string | null {
+  const id = stdin.session_id ?? null;
+  if (!id) return null;
+  return id.slice(0, length);
+}
